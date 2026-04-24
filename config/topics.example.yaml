@@ -1,0 +1,9 @@
+# コンテナ内 (Humble) の tap が subscribe する topic 一覧。
+# AWSIM や他ノードが出す型に合わせて編集すること。
+# 型は「pkg/msg/Name」表記（例: sensor_msgs/msg/PointCloud2）
+topics:
+  - name: /awsim_bridge/test
+    type: std_msgs/msg/String
+# 追加例:
+#   - name: /vehicle/status/velocity_status
+#     type: autoware_auto_vehicle_msgs/msg/VelocityReport
