@@ -1,0 +1,81 @@
+////
+//// zenoh-bridge-ros2dds 用設定例: AWSIM <-> Autoware (Jazzy) の通信に必要な
+//// interface だけを Zenoh 経由で中継する。
+////
+//// 使い方:
+////   zenoh-bridge-ros2dds -c config/bridge.json5 --listen tcp/0.0.0.0:7447 peer
+////   zenoh-bridge-ros2dds -c config/bridge.json5 --connect tcp/host.docker.internal:7447 peer
+////
+//// 注意:
+////   - allow / deny は同時指定不可。
+////   - 各正規表現は interface 名にフルマッチで評価される(部分一致したいなら .* で囲む)。
+////   - 空配列([])にした種類は「全部塞ぐ」意味になる。
+////   - フィルタは bridge の片側で十分(対向には伝播しない)。
+////
+{
+  plugins: {
+    ros2dds: {
+      //// AWSIM が publish するもの = Jazzy 側で subscribe したいもの
+      //// AWSIM が subscribe するもの = Jazzy 側で publish したいもの
+      //// (allow.publishers / allow.subscribers は bridge から見た DDS 側の向きで判定される)
+      allow: {
+        publishers: [
+          //// 時刻同期
+          "/clock",
+
+          //// センサ
+          "/sensing/imu/tamagawa/imu_raw",
+          "/sensing/gnss/.*",
+          "/sensing/lidar/.*/pointcloud_raw.*",
+          "/sensing/camera/.*/image_raw.*",
+          "/sensing/camera/.*/camera_info",
+
+          //// 車両状態
+          "/vehicle/status/.*",
+        
+          //// Autoware から AWSIM への制御指令
+          "/control/command/control_cmd",
+          "/control/command/gear_cmd",
+          "/control/command/turn_indicators_cmd",
+          "/control/command/hazard_lights_cmd",
+          "/control/command/emergency_cmd",
+        ],
+
+        subscribers: [
+          //// 時刻同期
+          "/clock",
+
+          //// センサ
+          "/sensing/imu/tamagawa/imu_raw",
+          "/sensing/gnss/.*",
+          "/sensing/lidar/.*/pointcloud_raw.*",
+          "/sensing/camera/.*/image_raw.*",
+          "/sensing/camera/.*/camera_info",
+
+          //// 車両状態
+          "/vehicle/status/.*",
+          
+          //// Autoware から AWSIM への制御指令
+          "/control/command/control_cmd",
+          "/control/command/gear_cmd",
+          "/control/command/turn_indicators_cmd",
+          "/control/command/hazard_lights_cmd",
+          "/control/command/emergency_cmd",
+        ],
+
+        //// services / actions は AWSIM では基本不要なので全塞ぎ
+        service_servers: [],
+        service_clients: [],
+        action_servers: [],
+        action_clients: [],
+      },
+    },
+
+    //// 動作確認用 REST API (任意)。
+    //// 起動後 `curl http://localhost:8000/@/local/ros2/route/**` で
+    //// 実際に張られた route を一覧できる。
+    rest: {
+      http_port: 8000,
+    },
+  },
+}
