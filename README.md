@@ -3,6 +3,8 @@
 AWSIM 公式は ROS 2 Humble にしか対応しておらず、Ubuntu 24.04 / ROS 2 Jazzy 環境では Jazzy のノードと直接通信できない。
 このリポジトリは **Eclipse Zenoh** (`zenoh-bridge-ros2dds`) を使い、Humble 側 AWSIM と Jazzy 側ノードの間で CDR バイト列を中継する手順をまとめたもの。
 
+JazzyとHumbleでAWSIMに関連するtopicはすべて互換性があるので、ただ中継するだけで動作する。
+
 ## 1. 構成
 
 ```mermaid
@@ -67,6 +69,8 @@ source /opt/ros/jazzy/setup.bash
 zenoh-bridge-ros2dds \
   --listen tcp/0.0.0.0:7447 \
   --namespace / \
+   -c config/bridge.json5 \
+   --rest-http-port 8001 \
   peer
 ```
 
@@ -106,9 +110,8 @@ source /opt/ros/humble/setup.bash
 zenoh-bridge-ros2dds \
   --connect tcp/host.docker.internal:7447 \
   --namespace / \
-  peer &
-
-/awsim/AWSIM-Demo.x86_64
+  -c /config/bridge.json5 \
+  peer
 ```
 
 <details><summary>コマンドの詳細</summary>
