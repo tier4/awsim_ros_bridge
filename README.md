@@ -23,7 +23,6 @@ flowchart TD
 
 - ホスト: Ubuntu 24.04 + ROS 2 Jazzy
 - Docker（NVIDIA GPU 利用も利用できるようにするために nvidia-container-toolkit もインストール）
-- `7447/tcp` がホスト <-> コンテナ間で疎通できること
 
 ## 3. インストール
 
@@ -57,6 +56,9 @@ docker build -f docker/Dockerfile -t awsim-zenoh:latest .
 
 ## 4. 起動手順
 
+> [!NOTE]
+> **AWSIMのROS topicを社内LANに流さないように注意。**
+
 ### 4.1. ホスト側（Jazzy）で listener bridge を起動
 
 ```bash
@@ -68,29 +70,31 @@ zenoh-bridge-ros2dds \
   peer
 ```
 
+<details><summary>コマンドの詳細</summary>
+
 - `--listen tcp/0.0.0.0:7447`: コンテナから接続できるよう全 IF で待受。
 - ROS_DOMAIN_IDは `-d <ROS_DOMAIN_ID>` で指定する。指定しない場合、コンテナ内の`$ROS_DOMAIN_ID`の値が使われる。
 - `peer`: Zenoh ルータなしの P2P。
 
-### 4.2. AWSIM 用コンテナを起動
+</details>
 
-```bash
-docker run -it --rm \
-  --gpus all \
-  --network host \
-  --ipc=host \
-  -e DISPLAY=$DISPLAY \
-  -v $HOME/.Xauthority:/root/.Xauthority \
-  -v /tmp/.X11-unix:/tmp/.X11-unix \
-  -v /path/to/AWSIM-Demo:/awsim:ro \
-  awsim-zenoh:latest
+### 4.2. AWSIM 用コンテナを起動し、AWSIMを起動
+
+```bas
+run_docker.sh /path/to/AWSIM
+# コンテナ内でAWSIMを起動
+./AWSIM*.x86_64
 ```
+
+<details><summary>コマンドの詳細</summary>
 
 > [!NOTE]
 > Zenoh は CDR を中継するだけなので、AWSIM <-> Jazzy 通信そのものは RMW を揃えなくても動く。
 > AWSIM Demo の内蔵 DDS（CycloneDDS）に合わせて `RMW_IMPLEMENTATION` をコンテナ側でも CycloneDDS に揃えたい場合は、`Dockerfile` に `ros-humble-rmw-cyclonedds-cpp` を追記し、`-e RMW_IMPLEMENTATION=rmw_cyclonedds_cpp -e CYCLONEDDS_URI=...` を渡す。
 
-### 4.3. コンテナ内で client bridge と AWSIM を起動
+</details>
+
+### 4.3. コンテナ内で client bridge を起動
 
 ```bash
 # 起動中のコンテナに入る
@@ -107,8 +111,10 @@ zenoh-bridge-ros2dds \
 /awsim/AWSIM-Demo.x86_64
 ```
 
+<details><summary>コマンドの詳細</summary>
 - `host.docker.internal` が解決できないときは `172.17.0.1`（Docker 既定 bridge のホスト IP）または `--add-host=host.docker.internal:host-gateway` を `docker run` に追加する。`--network host` 構成なら `tcp/127.0.0.1:7447` でも可。
 - ROS_DOMAIN_IDは `-d <ROS_DOMAIN_ID>` で指定する。指定しない場合、コンテナ内の`$ROS_DOMAIN_ID`の値が使われる。
+</details>
 
 ### 4.4. ホスト Jazzy 側で動作確認
 
@@ -118,56 +124,27 @@ ros2 topic list
 ros2 topic echo /sensing/imu/tamagawa/imu_raw
 ```
 
-## 5. 特定の topic だけを中継する
+これが確認できればあとは autowareを起動するだけ。
 
-`zenoh-bridge-ros2dds` の CLI には topic フィルタのフラグはなく、JSON5 設定ファイルを `-c` で渡す形で指定する。`plugins.ros2dds.allow` または `plugins.ros2dds.deny` セクションに interface 種別ごと（`publishers` / `subscribers` / `service_servers` / `service_clients` / `action_servers` / `action_clients`）に正規表現リストを書く。
+## 5. LiDARを UDP で受信する
 
-- `allow` と `deny` は同時指定不可。
-- `allow` を使うと「**書いたものだけ通す**」。空配列(`[]`)にした種類は **全部塞ぐ** 意味になる。
-- `deny` を使うと「**書いたもの以外を通す**」。空配列(`[]`)にした種類は **全部通す** 意味になる。
-- 各正規表現は interface 名に **フルマッチ** で評価される（部分一致したいなら `.*` で挟む）。
-- フィルタは bridge の **片側に書けば十分**（discovery 段階で route が作られないので、対向側にも伝播しない）。
-
-このリポジトリには AWSIM 用の例として [`config/bridge.json5`](config/bridge.json5) を置いている。起動時に `-c` で渡す:
-
-```bash
-# ホスト側 (Jazzy)
-zenoh-bridge-ros2dds \
-  -c /path/to/awsim_ros_bridge/config/bridge.json5 \
-  --listen tcp/0.0.0.0:7447 \
-  peer
-
-# コンテナ側 (Humble)
-zenoh-bridge-ros2dds \
-  -c /path/to/awsim_ros_bridge/config/bridge.json5 \
-  --connect tcp/host.docker.internal:7447 \
-  peer
-```
-
-CLI フラグ（`--namespace`, `-d`, `--listen`, `--connect` など）は設定ファイルの値を **上書き** するので併用可。
-
-動作確認には bridge に `--rest-http-port 8000` を付けて、admin space から実際に張られた route を一覧すると分かりやすい:
-
-```bash
-curl http://localhost:8000/@/local/ros2/route/**
-```
-
-ここに出てこない topic は filter で弾かれている、という切り分けができる。
+> [!NOTE]
+> 動作未確認
 
 ---
 
-## 9. Host環境でAWSIMを起動する試行錯誤
+## 99. Host環境でAWSIMを起動する試行錯誤
 
 > HostでAWSIMを動かして、Dockerの中でzenoh-bridge-ros2ddsを起動する仕組みができれば、GPU対応のDockerセットアップやいくつかのDocker起動の引数を簡略化できる。
 
-### 9.1. 動いたことがあるAWSIM起動方法
+### 99.1. 動いたことがあるAWSIM起動方法
 
 GUI ダブルクリック + `docker run -it --rm   --network host --ipc=host ros:humble`
 GUI ダブルクリック + `docker run -it --rm -v $(pwd):/ros2_ws -w /ros2_ws ros:humble`
 
-> どうにも通信できるときとできないときがあって,コレ自体も挙動が謎。
+> どうにも通信できるときとできないときがあり、これ自体も挙動が謎。
 
-### 9.2. 動作未確認
+### 99.2. 動作未確認
 
 ```bash
 #!/usr/bin/bash
