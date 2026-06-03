@@ -131,38 +131,6 @@ ros2 topic echo /sensing/imu/tamagawa/imu_raw
 
 ## 5. LiDARを UDP で受信する
 
-> [!NOTE]
-> 動作未確認
+特に何も環境設定をしなくても、UDPは受信できます。
 
----
-
-## 99. Host環境でAWSIMを起動する試行錯誤
-
-> HostでAWSIMを動かして、Dockerの中でzenoh-bridge-ros2ddsを起動する仕組みができれば、GPU対応のDockerセットアップやいくつかのDocker起動の引数を簡略化できる。
-
-### 99.1. 動いたことがあるAWSIM起動方法
-
-GUI ダブルクリック + `docker run -it --rm   --network host --ipc=host ros:humble`
-GUI ダブルクリック + `docker run -it --rm -v $(pwd):/ros2_ws -w /ros2_ws ros:humble`
-
-> どうにも通信できるときとできないときがあり、これ自体も挙動が謎。
-
-### 99.2. 動作未確認
-
-```bash
-#!/usr/bin/bash
-set -euo pipefail
-
-env -i \
-  HOME="$HOME" \
-  USER="$USER" \
-  DISPLAY="${DISPLAY:-:0}" \
-  WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
-  XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
-  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
-  DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}" \
-  PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-  LANG="${LANG:-C.UTF-8}" \
-  ROS_DOMAIN_ID=42 \
-  /path/to/AWSIM-Demo/AWSIM-Demo.x86_64 "$@"
-```
+AWSIMがUDPで送信するモードになっていることと、AutowareがUDPで受信するモードになっていることが必要です。
