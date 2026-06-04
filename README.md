@@ -15,6 +15,7 @@ flowchart TD
     end
     BR_J[zenoh-bridge-ros2dds] -->|"DDS<br/>(domain Y)"| JazzyNode[Jazzy ノード群]
     BR_H <-->|"Zenoh (tcp/7447)"| BR_J
+    AWSIM -->|"UDP<br/>(LiDAR)"| JazzyNode
   end
 ```
 
