@@ -39,6 +39,8 @@
           "/control/command/turn_indicators_cmd",
           "/control/command/hazard_lights_cmd",
           "/control/command/emergency_cmd",
+          /// V2I
+          "/v2x/traffic_signals",
         ],
 
         subscribers: [
@@ -61,6 +63,8 @@
           "/control/command/turn_indicators_cmd",
           "/control/command/hazard_lights_cmd",
           "/control/command/emergency_cmd",
+          /// V2I
+          "/v2x/traffic_signals",
         ],
 
         //// services / actions は AWSIM では基本不要なので全塞ぎ
