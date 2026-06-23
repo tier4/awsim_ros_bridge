@@ -1,11 +1,11 @@
 # AWSIM ROS Bridge
 
-AWSIM 公式は ROS 2 Humble にしか対応しておらず、Ubuntu 24.04 / ROS 2 Jazzy 環境では Jazzy のノードと直接通信できない。
-このリポジトリは **Eclipse Zenoh** (`zenoh-bridge-ros2dds`) を使い、Humble 側 AWSIM と Jazzy 側ノードの間で CDR バイト列を中継する手順をまとめたもの。
+AWSIM は ROS 2 Humble 向けのため、Ubuntu 24.04 / ROS 2 Jazzy 上のノードと直接 DDS 通信できません。
+本リポジトリは **Eclipse Zenoh** (`zenoh-bridge-ros2dds`) で Humble 側（Docker 内 AWSIM）と Jazzy 側（ホスト）のトピックを中継する手順と設定を提供します。
 
-JazzyとHumbleでAWSIMに関連するtopicはすべて互換性があるので、ただ中継するだけで動作する。
+AWSIM 関連トピックは Humble / Jazzy でメッセージ定義が互換のため、CDR をそのまま中継すれば動作します。
 
-## 1. 構成
+## 構成
 
 ```mermaid
 flowchart TD
@@ -13,114 +13,122 @@ flowchart TD
     subgraph Container [Docker: Ubuntu 22.04 + Humble]
       AWSIM[AWSIM binary] -->|"DDS<br/>(domain X)"| BR_H[zenoh-bridge-ros2dds]
     end
-    BR_J[zenoh-bridge-ros2dds] -->|"DDS<br/>(domain Y)"| JazzyNode[Jazzy ノード群]
+    BR_J[zenoh-bridge-ros2dds] -->|"DDS<br/>(domain Y)"| JazzyNode[Jazzy nodes]
     BR_H <-->|"Zenoh (tcp/7447)"| BR_J
     AWSIM -->|"UDP<br/>(LiDAR)"| JazzyNode
   end
 ```
 
-- ZenohはCDRをそのまま中継するので、メッセージ型は **Humble / Jazzy で同じ `pkg/msg/Name` かつ同じ定義** であることが必須。 なお JazzyとHumbleでAWSIMに関連するtopicはすべて互換性がある。
-- AWSIM (Humble) 側と Jazzy 側で `ROS_DOMAIN_ID` を **別の値** にしておくと、素の DDS マルチキャストで両者が直結する事故を防げる（Zenoh だけを経路として使わせる）。
+- Zenoh は CDR を中継するため、メッセージ型は **Humble / Jazzy で同じ `pkg/msg/Name` かつ同じ定義** である必要があります。
+- コンテナとホストで `ROS_DOMAIN_ID` を **別の値** にすると、DDS マルチキャストによる意図しない直結を防げます（`run_docker.sh` はコンテナ側 `11`、ホスト側は既定 `0`）。
 
-## 2. 前提
+## 前提
 
-- ホスト: Ubuntu 24.04 + ROS 2 Jazzy
-- Docker（NVIDIA GPU 利用も利用できるようにするために nvidia-container-toolkit もインストール）
+| 項目 | 内容 |
+|------|------|
+| OS | Ubuntu 24.04 |
+| ROS | ホストに ROS 2 Jazzy（Autoware 開発環境） |
+| GPU | AWSIM 表示用（NVIDIA GPU + ドライバ） |
+| Docker | Engine + NVIDIA Container Toolkit |
 
-## 3. インストール
+Autoware の環境構築（`setup-dev-env.sh` 等）で Docker が既に入っている場合は、対話モードで「スキップ」を選ぶか、`-y` で自動判断されます。
 
-### 3.1. ホスト側（Jazzy）
-
-Eclipse Zenoh 公式 apt リポジトリから: 
-> https://github.com/eclipse-zenoh/zenoh-plugin-ros2dds#linux-debian
-```bash
-curl -L https://download.eclipse.org/zenoh/debian-repo/zenoh-public-key \
-  | sudo gpg --dearmor -o /usr/share/keyrings/zenoh.gpg
-echo "deb [signed-by=/usr/share/keyrings/zenoh.gpg] https://download.eclipse.org/zenoh/debian-repo/ /" \
-  | sudo tee /etc/apt/sources.list.d/zenoh.list
-
-sudo apt update
-sudo apt install -y zenoh-bridge-ros2dds
-```
-
-### 3.2. DockerとNVIDIA Container Toolkitのインストール
-
-これを参考にセットアップする。
-[Dockerを用いたpilot-autoイメージのテスト(GUIもサポート)](https://tier4.atlassian.net/wiki/spaces/AIP/pages/5130977300/2026-04-13+Ubuntu24.04+Autoware#4-.Docker%E3%82%92%E7%94%A8%E3%81%84%E3%81%9Fpilot-auto%E3%82%A4%E3%83%A1%E3%83%BC%E3%82%B8%E3%81%AE%E3%83%86%E3%82%B9%E3%83%88-(GUI%E3%82%82%E3%82%B5%E3%83%9D%E3%83%BC%E3%83%88))
-
-### 3.3. コンテナ側（Humble）
-
-[`docker/Dockerfile`](docker/Dockerfile) で `osrf/ros:humble-desktop` に `zenoh-bridge-ros2dds` を載せたイメージをビルドする:
+## セットアップ
 
 ```bash
-cd /path/to/awsim_ros_bridge
-docker build -f docker/Dockerfile -t awsim-zenoh:latest .
+cd awsim_ros_bridge
+chmod +x setup.sh scripts/*.sh run_docker.sh
+./setup.sh
 ```
 
-## 4. 起動手順
+対話モード（既定）では Autoware の `setup-dev-env.sh` と同様に:
 
-> [!NOTE]
-> **AWSIMのROS topicを社内LANに流さないように注意。**
+1. セットアップ開始の確認
+2. zenoh / Docker / NVIDIA Toolkit / イメージビルドの可否を個別に確認
+3. sudo が必要な場合、**開始時にパスワードを入力**（`sudo -v`）
+4. 実行内容の最終確認
 
-### 4.1. ホスト側（Jazzy）で listener bridge を起動
+`setup.sh` が行うこと:
+
+1. ホストに `zenoh-bridge-ros2dds` をインストール（未導入時）
+2. Docker Engine + NVIDIA Container Toolkit をインストール（未導入時）
+3. Docker イメージ `awsim-zenoh:latest` をビルド（**既に docker グループに入っている場合のみ**）
+
+初回インストール時は docker グループへの追加が発生するため、**イメージビルドは再起動後の `verify-setup.sh` に任せます**。
+
+### 非対話モード・CLI オプション
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-
-zenoh-bridge-ros2dds \
-  --listen tcp/0.0.0.0:7447 \
-  --namespace / \
-   -c config/bridge.json5 \
-   --rest-http-port 8001 \
-  peer
+./setup.sh -y                     # 検出結果に基づき自動判断（CI 向け）
+./setup.sh --skip-docker          # Docker スタックをスキップ（対話を上書き）
+./setup.sh --skip-zenoh           # ホスト zenoh をスキップ
+./setup.sh --rebuild              # Docker イメージを強制再ビルド
+./setup.sh --no-rebuild           # 既存イメージがある場合は再ビルドしない
 ```
 
-<details><summary>コマンドの詳細</summary>
+### 初回セットアップの手順
 
-- `--listen tcp/0.0.0.0:7447`: コンテナから接続できるよう全 IF で待受。
-- ROS_DOMAIN_IDは `-d <ROS_DOMAIN_ID>` で指定する。指定しない場合、コンテナ内の`$ROS_DOMAIN_ID`の値が使われる。
-- `peer`: Zenoh ルータなしの P2P。
+初回 `./setup.sh` では Docker 利用のためにユーザを `docker` グループへ追加します。
+この変更は **再起動後に反映** されます（ログアウトだけでは不十分なことが多い）。
+反映前は `docker` コマンドが sudo なしで使えないため、**同じ実行内ではイメージをビルドできません**
+（パッケージのインストールは sudo で行うため、こちらは問題なく完了します）。
 
-</details>
+```bash
+cd awsim_ros_bridge
+chmod +x setup.sh scripts/*.sh run_docker.sh
+./setup.sh
+sudo reboot
+cd awsim_ros_bridge
+./scripts/verify-setup.sh   # イメージビルド + 環境確認
+```
 
-### 4.2. AWSIM 用コンテナを起動し、AWSIMを起動
+`verify-setup.sh` は Docker イメージがない場合に自動でビルドし、その後すべての項目を確認します。
 
-```bas
-run_docker.sh /path/to/AWSIM
-# コンテナ内でAWSIMを起動
+すでに docker グループに入っている場合（Autoware 構築済みなど）は再起動不要で、
+`setup.sh` 完了時にイメージまでビルドされることがあります。その場合も最後に `verify-setup.sh` で確認してください。
+
+## 起動手順
+
+> **注意:** ROS トピックが意図しないネットワークインターフェースへ漏れないよう、Autoware 側では CycloneDDS のインターフェース制限（例: `lo` 限定）を推奨します。
+
+起動順: **ホスト bridge → AWSIM コンテナ → コンテナ内 bridge → Autoware**
+
+### 1. ホスト（Jazzy）で listener bridge を起動
+
+```bash
+./scripts/start-host-bridge.sh
+```
+
+別ターミナルで動かす想定です。`ROS_DOMAIN_ID` を変える場合:
+
+```bash
+ROS_DOMAIN_ID=0 ./scripts/start-host-bridge.sh
+```
+
+### 2. AWSIM 用コンテナを起動し、AWSIM を起動
+
+```bash
+./run_docker.sh /path/to/AWSIM
+```
+
+コンテナ内:
+
+```bash
 ./AWSIM*.x86_64
 ```
 
-<details><summary>コマンドの詳細</summary>
+### 3. コンテナ内で client bridge を起動
 
-> [!NOTE]
-> Zenoh は CDR を中継するだけなので、AWSIM <-> Jazzy 通信そのものは RMW を揃えなくても動く。
-> AWSIM Demo の内蔵 DDS（CycloneDDS）に合わせて `RMW_IMPLEMENTATION` をコンテナ側でも CycloneDDS に揃えたい場合は、`Dockerfile` に `ros-humble-rmw-cyclonedds-cpp` を追記し、`-e RMW_IMPLEMENTATION=rmw_cyclonedds_cpp -e CYCLONEDDS_URI=...` を渡す。
-
-</details>
-
-### 4.3. コンテナ内で client bridge を起動
+別シェルからコンテナに入るか、コンテナ内の別ターミナルで:
 
 ```bash
-# 起動中のコンテナに入る
 docker exec -it <container_id> /bin/bash
-
-# 以下はコンテナ内で実行する
-source /opt/ros/humble/setup.bash
-
-zenoh-bridge-ros2dds \
-  --connect tcp/host.docker.internal:7447 \
-  --namespace / \
-  -c /config/bridge.json5 \
-  peer
+/scripts/start-container-bridge.sh
 ```
 
-<details><summary>コマンドの詳細</summary>
-- `host.docker.internal` が解決できないときは `172.17.0.1`（Docker 既定 bridge のホスト IP）または `--add-host=host.docker.internal:host-gateway` を `docker run` に追加する。`--network host` 構成なら `tcp/127.0.0.1:7447` でも可。
-- ROS_DOMAIN_IDは `-d <ROS_DOMAIN_ID>` で指定する。指定しない場合、コンテナ内の`$ROS_DOMAIN_ID`の値が使われる。
-</details>
+`run_docker.sh` は `--network host` を使うため、接続先は `127.0.0.1:7447` です。
 
-### 4.4. ホスト Jazzy 側で動作確認
+### 4. ホストでトピック確認
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -128,10 +136,38 @@ ros2 topic list
 ros2 topic echo /sensing/imu/tamagawa/imu_raw
 ```
 
-これが確認できればあとは autowareを起動するだけ。
+確認できたら Autoware（e2e simulator 等）を起動してください。
 
-## 5. LiDARを UDP で受信する
+## LiDAR（UDP）
 
-特に何も環境設定をしなくても、UDPは受信できます。
+LiDAR の UDP パケットは Zenoh とは別経路でホストに届きます。追加のブリッジ設定は不要です。
+AWSIM が UDP 送信モードであること、および Autoware 側が UDP 受信に設定されていることを確認してください。
 
-AWSIMがUDPで送信するモードになっていることと、AutowareがUDPで受信するモードになっていることが必要です。
+## トラブルシューティング
+
+| 症状 | 対処 |
+|------|------|
+| `docker: permission denied` | 再起動後に `verify-setup.sh` を再実行 |
+| ホストでトピックが見えない | 手順 1 のホスト bridge が先に起動しているか確認 |
+| `Failed to parse type hash`（WARN） | Humble ↔ Jazzy 接続時の既知警告。多くの場合は動作に影響しません |
+| Autoware 起動後に DDS エラー | CycloneDDS の `ParticipantIndex` / `lo` マルチキャスト設定を確認 |
+
+## 参考リンク
+
+- [zenoh-plugin-ros2dds（インストール）](https://github.com/eclipse-zenoh/zenoh-plugin-ros2dds#linux-debian)
+- [Docker Engine（Ubuntu）](https://docs.docker.com/engine/install/ubuntu/)
+- [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+
+## ファイル構成
+
+```
+awsim_ros_bridge/
+├── setup.sh
+├── run_docker.sh
+├── config/bridge.json5
+├── docker/Dockerfile
+└── scripts/
+    ├── verify-setup.sh
+    ├── start-host-bridge.sh
+    └── start-container-bridge.sh
+```
