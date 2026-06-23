@@ -18,8 +18,11 @@ if ! command -v zenoh-bridge-ros2dds >/dev/null 2>&1; then
 fi
 
 if [[ -f /opt/ros/humble/setup.bash ]]; then
+  # ROS setup.bash は nounset 下で未定義変数を参照するため一時的に無効化
+  set +u
   # shellcheck source=/dev/null
   source /opt/ros/humble/setup.bash
+  set -u
 fi
 
 echo "[start-container-bridge] ROS_DOMAIN_ID=${ROS_DOMAIN_ID} connect=${CONNECT_ADDR}"

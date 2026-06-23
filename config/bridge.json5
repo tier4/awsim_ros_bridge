@@ -75,9 +75,7 @@
       },
     },
 
-    //// 動作確認用 REST API（任意）。起動時 --rest-http-port で上書き可能。
-    rest: {
-      http_port: 8001,
-    },
+    //// REST API はホスト側のみ使用（start-host-bridge.sh の --rest-http-port）。
+    //// 共有設定に含めると --network host のコンテナ bridge とポートが競合する。
   },
 }
