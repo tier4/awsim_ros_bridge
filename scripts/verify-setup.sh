@@ -33,7 +33,10 @@ build_image_if_needed() {
   fi
 
   echo "[verify] Docker イメージ ${IMAGE_NAME} をビルドします..."
-  docker build -f "${DOCKERFILE}" -t "${IMAGE_NAME}" "${SCRIPT_DIR}"
+  if ! docker build -f "${DOCKERFILE}" -t "${IMAGE_NAME}" "${SCRIPT_DIR}"; then
+    err "Docker イメージ ${IMAGE_NAME} のビルドに失敗しました"
+    return 1
+  fi
   echo "[verify] Docker イメージのビルドが完了しました"
   return 0
 }
