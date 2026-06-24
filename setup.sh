@@ -211,8 +211,13 @@ configure_interactive() {
     REBUILD_IMAGE=true
     log "Docker イメージ: CLI 指定により再ビルド (--rebuild)"
   elif [[ "${CLI_NO_REBUILD}" == true ]]; then
-    SKIP_IMAGE_BUILD=true
-    log "Docker イメージ: CLI 指定により再ビルドしない (--no-rebuild)"
+    if docker_usable_without_sudo && image_exists; then
+      SKIP_IMAGE_BUILD=true
+      log "Docker イメージ: CLI 指定により再ビルドしない (--no-rebuild)"
+    else
+      REBUILD_IMAGE=true
+      log "Docker イメージ: --no-rebuild 指定ですがイメージが無いためビルドします"
+    fi
   elif docker_usable_without_sudo && image_exists; then
     log "Docker イメージ ${IMAGE_NAME}: 既に存在します"
     if prompt_yes_default_no "Docker イメージを再ビルドしますか"; then
