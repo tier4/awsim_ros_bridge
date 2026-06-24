@@ -328,9 +328,13 @@ install_host_zenoh() {
 
   log "ホスト側 zenoh-bridge-ros2dds をインストールします..."
 
+  if ! command_exists curl || ! command_exists gpg; then
+    sudo apt-get update
+    sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg
+  fi
+
   curl -fsSL https://download.eclipse.org/zenoh/debian-repo/zenoh-public-key \
     | sudo gpg --dearmor -o /usr/share/keyrings/zenoh.gpg
-
   echo "deb [signed-by=/usr/share/keyrings/zenoh.gpg] https://download.eclipse.org/zenoh/debian-repo/ /" \
     | sudo tee /etc/apt/sources.list.d/zenoh.list >/dev/null
 
