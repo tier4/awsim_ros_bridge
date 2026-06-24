@@ -352,10 +352,12 @@ configure_docker_group() {
     sudo groupadd docker
   fi
 
-  if ! id -nG "${USER}" | grep -qw docker; then
-    sudo usermod -aG docker "${USER}"
+  local target_user="${SUDO_USER:-${USER}}"
+
+  if ! id -nG "${target_user}" | grep -qw docker; then
+    sudo usermod -aG docker "${target_user}"
     NEEDS_REBOOT=true
-    log "ユーザ ${USER} を docker グループに追加しました"
+    log "ユーザ ${target_user} を docker グループに追加しました"
   fi
 }
 
