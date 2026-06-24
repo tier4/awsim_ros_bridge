@@ -91,24 +91,12 @@ cd awsim_ros_bridge
 
 起動順: **ホスト bridge → AWSIM コンテナ → コンテナ内 bridge → Autoware**
 
-### Autoware 研修環境（jazzy-training）を使う場合
-
-`jazzy-training` の CycloneDDS 設定は **ホスト上の Jazzy ノードが動くターミナルすべて** で必要です。
-具体的には **ホスト bridge** と **Autoware 起動** のターミナルで `env.sh` を source してください。
-コンテナ内（Humble / AWSIM / コンテナ bridge）は対象外です。
-
-```bash
-sudo ip link set lo multicast on
-source /path/to/autoware/jazzy-training/env.sh
-```
-
-> **注意:** ROS トピックが意図しないネットワークインターフェースへ漏れないよう、上記 `env.sh` で `lo` 限定の CycloneDDS 設定を使うことを推奨します。
+> **注意:** ホスト上で Jazzy の ROS 2 ノード（bridge、`ros2` コマンド、Autoware）を動かすターミナルでは、RMW / CycloneDDS の設定を揃えてください。意図しないネットワークへのトピック漏洩を防ぐため、`lo` 限定などの設定を推奨します。コンテナ内（Humble）は対象外です。
 
 ### 1. ホスト（Jazzy）で listener bridge を起動
 
 ```bash
 cd awsim_ros_bridge
-source /path/to/autoware/jazzy-training/env.sh   # 研修環境の場合
 ./scripts/start-host-bridge.sh
 ```
 
@@ -145,7 +133,6 @@ docker exec -it <container_id> /bin/bash
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-source /path/to/autoware/jazzy-training/env.sh   # 研修環境の場合
 ros2 topic list
 ros2 topic echo /sensing/imu/tamagawa/imu_raw
 ```

@@ -58,7 +58,7 @@ parse_args() {
       --skip-docker) CLI_SKIP_DOCKER=true; SKIP_DOCKER=true; INSTALL_NVIDIA=false; shift ;;
       --skip-zenoh) CLI_SKIP_ZENOH=true; SKIP_ZENOH=true; shift ;;
       --rebuild) CLI_REBUILD=true; REBUILD_IMAGE=true; shift ;;
-      --no-rebuild) CLI_NO_REBUILD=true; SKIP_IMAGE_BUILD=true; shift ;;
+      --no-rebuild) CLI_NO_REBUILD=true; shift ;;
       -y) ASSUME_YES=true; shift ;;
       -h|--help) usage; exit 0 ;;
       *) echo "[setup] ERROR: 不明なオプション: $1" >&2; usage >&2; exit 1 ;;
@@ -99,6 +99,43 @@ nvidia_toolkit_installed() {
 
 image_exists() {
   docker image inspect "${IMAGE_NAME}" >/dev/null 2>&1
+}
+
+effective_user() {
+  if [[ -n "${SUDO_USER:-}" ]]; then
+    echo "${SUDO_USER}"
+  else
+    echo "${USER}"
+  fi
+}
+
+configure_image_build_plan() {
+  if [[ "${CLI_REBUILD}" == true ]]; then
+    REBUILD_IMAGE=true
+    SKIP_IMAGE_BUILD=false
+    return
+  fi
+
+  if [[ "${CLI_NO_REBUILD}" == true ]]; then
+    if docker_usable_without_sudo && image_exists; then
+      SKIP_IMAGE_BUILD=true
+      REBUILD_IMAGE=false
+      log "Docker イメージ: 既存のため再ビルドしない (--no-rebuild)"
+    else
+      SKIP_IMAGE_BUILD=false
+      REBUILD_IMAGE=true
+      log "Docker イメージ: 未作成のためビルドします (--no-rebuild)"
+    fi
+    return
+  fi
+
+  if docker_usable_without_sudo && image_exists; then
+    SKIP_IMAGE_BUILD=true
+    REBUILD_IMAGE=false
+  else
+    SKIP_IMAGE_BUILD=false
+    REBUILD_IMAGE=true
+  fi
 }
 
 # default: y → 空入力または y/Y で true
@@ -213,10 +250,10 @@ configure_interactive() {
   elif [[ "${CLI_NO_REBUILD}" == true ]]; then
     if docker_usable_without_sudo && image_exists; then
       SKIP_IMAGE_BUILD=true
-      log "Docker イメージ: CLI 指定により再ビルドしない (--no-rebuild)"
+      log "Docker イメージ ${IMAGE_NAME}: 既に存在します（--no-rebuild）"
     else
       REBUILD_IMAGE=true
-      log "Docker イメージ: --no-rebuild 指定ですがイメージが無いためビルドします"
+      log "Docker イメージ ${IMAGE_NAME}: 未作成のためビルドします（--no-rebuild）"
     fi
   elif docker_usable_without_sudo && image_exists; then
     log "Docker イメージ ${IMAGE_NAME}: 既に存在します"
@@ -250,20 +287,23 @@ configure_non_interactive() {
     INSTALL_NVIDIA=false
   fi
 
-  if [[ "${CLI_REBUILD}" == false && "${CLI_NO_REBUILD}" == false ]]; then
-    if docker_usable_without_sudo && image_exists; then
-      SKIP_IMAGE_BUILD=true
-    else
-      REBUILD_IMAGE=true
-    fi
+  if [[ "${CLI_REBUILD}" == true ]]; then
+    REBUILD_IMAGE=true
+    SKIP_IMAGE_BUILD=false
+  elif [[ "${CLI_NO_REBUILD}" == true ]]; then
+    configure_image_build_plan
+  elif docker_usable_without_sudo && image_exists; then
+    SKIP_IMAGE_BUILD=true
+  else
+    REBUILD_IMAGE=true
   fi
 }
 
 will_need_sudo_for_docker_group() {
-  if [[ "${EUID}" -eq 0 ]]; then
-    return 1
-  fi
-  if docker_installed && ! id -nG "${USER}" | grep -qw docker; then
+  local target_user
+  target_user="$(effective_user)"
+
+  if docker_installed && ! id -nG "${target_user}" | grep -qw docker; then
     return 0
   fi
   return 1
@@ -344,6 +384,9 @@ install_host_zenoh() {
 }
 
 configure_docker_group() {
+  local target_user
+  target_user="$(effective_user)"
+
   if ! docker_installed; then
     return
   fi
@@ -351,8 +394,6 @@ configure_docker_group() {
   if ! getent group docker >/dev/null 2>&1; then
     sudo groupadd docker
   fi
-
-  local target_user="${SUDO_USER:-${USER}}"
 
   if ! id -nG "${target_user}" | grep -qw docker; then
     sudo usermod -aG docker "${target_user}"
