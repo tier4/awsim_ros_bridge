@@ -1,0 +1,81 @@
+////
+//// zenoh-bridge-ros2dds 用設定例: AWSIM <-> Autoware (Jazzy) の通信に必要な
+//// interface だけを Zenoh 経由で中継する。
+////
+//// 使い方:
+////   ホスト: scripts/start-host-bridge.sh
+////   コンテナ: scripts/start-container-bridge.sh
+////
+//// 注意:
+////   - allow / deny は同時指定不可。
+////   - 各正規表現は interface 名にフルマッチで評価される(部分一致したいなら .* で囲む)。
+////   - 空配列([])にした種類は「全部塞ぐ」意味になる。
+////   - フィルタは bridge の片側で十分(対向には伝播しない)。
+////
+{
+  plugins: {
+    ros2dds: {
+      //// AWSIM が publish するもの = Jazzy 側で subscribe したいもの
+      //// AWSIM が subscribe するもの = Jazzy 側で publish したいもの
+      //// (allow.publishers / allow.subscribers は bridge から見た DDS 側の向きで判定される)
+      allow: {
+        publishers: [
+          //// 時刻同期
+          "/clock",
+
+          //// センサ
+          "/sensing/imu/tamagawa/imu_raw",
+          "/sensing/gnss/.*",
+          "/sensing/lidar/.*/pointcloud_raw.*",
+          "/sensing/camera/.*/image_raw.*",
+          "/sensing/camera/.*/camera_info",
+
+          //// 車両状態
+          "/vehicle/status/.*",
+        
+          //// Autoware から AWSIM への制御指令
+          "/control/command/control_cmd",
+          "/control/command/gear_cmd",
+          "/control/command/turn_indicators_cmd",
+          "/control/command/hazard_lights_cmd",
+          "/control/command/emergency_cmd",
+          /// V2I
+          "/v2x/traffic_signals",
+        ],
+
+        subscribers: [
+          //// 時刻同期
+          "/clock",
+
+          //// センサ
+          "/sensing/imu/tamagawa/imu_raw",
+          "/sensing/gnss/.*",
+          "/sensing/lidar/.*/pointcloud_raw.*",
+          "/sensing/camera/.*/image_raw.*",
+          "/sensing/camera/.*/camera_info",
+
+          //// 車両状態
+          "/vehicle/status/.*",
+          
+          //// Autoware から AWSIM への制御指令
+          "/control/command/control_cmd",
+          "/control/command/gear_cmd",
+          "/control/command/turn_indicators_cmd",
+          "/control/command/hazard_lights_cmd",
+          "/control/command/emergency_cmd",
+          /// V2I
+          "/v2x/traffic_signals",
+        ],
+
+        //// services / actions は AWSIM では基本不要なので全塞ぎ
+        service_servers: [],
+        service_clients: [],
+        action_servers: [],
+        action_clients: [],
+      },
+    },
+
+    //// REST API はホスト側のみ使用（start-host-bridge.sh の --rest-http-port）。
+    //// 共有設定に含めると --network host のコンテナ bridge とポートが競合する。
+  },
+}
