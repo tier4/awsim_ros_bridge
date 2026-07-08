@@ -28,10 +28,10 @@ fi
 
 cd "${SCRIPT_DIR}"
 
-echo "[start-host-bridge] ROS_DOMAIN_ID=${ROS_DOMAIN_ID} listen=tcp/0.0.0.0:${LISTEN_PORT}"
+echo "[start-host-bridge] ROS_DOMAIN_ID=${ROS_DOMAIN_ID} listen=tcp/127.0.0.1:${LISTEN_PORT}"
 exec zenoh-bridge-ros2dds \
   -d "${ROS_DOMAIN_ID}" \
-  --listen "tcp/0.0.0.0:${LISTEN_PORT}" \
+  --listen "tcp/127.0.0.1:${LISTEN_PORT}" \
   --namespace / \
   -c "${CONFIG}" \
   --rest-http-port "${REST_PORT}" \
