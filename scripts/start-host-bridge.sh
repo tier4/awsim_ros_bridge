@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ホスト（Jazzy）側 zenoh bridge listener を起動
+# ホスト（Jazzy）側 zenoh bridge router を起動
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(dirname "${BASH_SOURCE[0]}")")" && pwd)"
@@ -28,11 +28,13 @@ fi
 
 cd "${SCRIPT_DIR}"
 
-echo "[start-host-bridge] ROS_DOMAIN_ID=${ROS_DOMAIN_ID} listen=tcp/127.0.0.1:${LISTEN_PORT}"
+echo "[start-host-bridge] ROS_DOMAIN_ID=${ROS_DOMAIN_ID} mode=router listen=tcp/127.0.0.1:${LISTEN_PORT}"
 exec zenoh-bridge-ros2dds \
   -d "${ROS_DOMAIN_ID}" \
   --listen "tcp/127.0.0.1:${LISTEN_PORT}" \
+  --no-multicast-scouting \
+  --ros-localhost-only \
   --namespace / \
   -c "${CONFIG}" \
   --rest-http-port "${REST_PORT}" \
-  peer
+  router
